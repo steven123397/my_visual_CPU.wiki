@@ -27,6 +27,12 @@ interactive_os 是 polling 的独立 monitor，支持 help/echo/time/uptime、di
 
 ### Snapshot 与控制
 
+暂停时，Machine 的有效非 x0 `set_gpr` 写入架构 GPR 后同步后端；pipeline 丢弃未提交工作，从架构 PC 恢复，重命名与物理寄存器视图同步到提交状态。DebugSession、JSON `set_gpr` 和启动参数共用这一入口。非法名称或未加载镜像先失败，x0 无效果；这次调试干预本身不执行 guest、不推进 cycle/instret/mtime、不访问 Bus 或设备，不清除已提交 RAM/MMIO、退休历史或累计 profile。
+
+此契约仅覆盖 GPR setter；CSR/内存调试入口没有同样的新增承诺。推测 cache/TLB/A 位效果不逆转；丢弃在途工作会改变后续模型周期，不承诺干预前后逐周期等价。
+
+本地未发布修复：代码 `999832c`；V2 八项 Make 目标通过，machine_loader_reset 包含两后端多暂停位置、RAM/MMIO 恢复和真实协议回归，debug CLI 沿用 30 秒预算。组合验收见主仓库 `docs/reviews/system-software-trust-fixes.md`；尚未推送代码或本 Wiki。
+
 观察面包含 pipeline/ROB/LSQ/predictor、GPR/CSR/trap、bus/devices、SEW/VL/raw vector、L1D/shadow cache、profile 与 observation event。Evidence Drawer 优先读后端 event，缺失才 fallback legacy profile。
 
 `set_memory` 仅允许 mapped RAM，拒绝 MMIO/side effect；`set_csr` 拒绝未实现或只读 CSR；break_at 提供受控 PC breakpoint，不能外推为完整 IDE 调试器。当前 C++ DebugSession 可保存断点列表，前端的入口能力以实际 UI/API 为准。

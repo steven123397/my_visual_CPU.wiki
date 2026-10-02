@@ -25,6 +25,10 @@ older fault 之前，younger 指令不得留下副作用；interrupt 在架构�
 
 ### LSQ 与回滚
 
+暂停 GPR 调试修改通过 `synchronize_debug_gpr_write` 组合 `flush(core.pc())` 与 `rollback_to_committed_state(core)`：清空流水线槽位、ROB、LSQ，重建提交的物理寄存器值，不重建整个 backend。计数器、设备、已提交效果、退休历史、累计 profile 与序列号分配器保持；后续序列号继续递增。失败请求和 x0 写入不清空在途工作。推测 cache/TLB/A 位效果不承诺逆转。
+
+本地未发布修复：代码 `999832c`，V2 的 rename/commit/speculation/profile 与暂停修改回归通过；组合验收见主仓库 `docs/reviews/system-software-trust-fixes.md`。本 Wiki 已拉取最新远端，修改尚未发布。
+
 - `BlockedByUnresolvedStore`：older store 地址未知，无法判断冲突。
 - `BlockedByOverlappingStore`：已知 older store 与 load 重叠。
 - `ReplayRequired`：已放行 load 后发现需要重放。

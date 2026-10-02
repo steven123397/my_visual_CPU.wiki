@@ -16,6 +16,14 @@ ExecutionProfile -> memory observation / shadow cache
 
 ## 对外契约
 
+### Sv39 A/D 写回
+
+AddressSpace 在 A 位缺失或 store 的 D 位缺失时，读取当前内存 PTE 与已检查表项比较；失配则丢弃该缓存翻译，重新走页表和权限检查，不能用旧 PA 完成访问或覆盖新 PPN/权限。读取或写回失败返回原访问类型的 access fault，重查后的无效表项或权限拒绝返回 page fault。无需更新 A/D 且未 fence 的普通陈旧 TLB 行为仍保留。
+
+比较与写回依赖当前单 hart、同线程同步 Bus 模型，两者之间不推进 guest；没有宿主多线程原子更新或跨 hart 一致性支持声明。
+
+本地未发布修复：代码 `36f41f5`；V1 的 address_space_faults_smoke、backend_differential_smoke 与两后端 sv39_tlb_ad_bits / sv39_tlb_flush 通过。组合验收见主仓库 `docs/reviews/system-software-trust-fixes.md`；尚未推送代码或本 Wiki。
+
 ### Region 与 DMA
 
 `Bus::describe_region()` / `describe_span()` 是物理属性来源：`kind=ram/mmio/unmapped`、`cacheable`、`dma_visible`、`has_side_effect`、`supports_burst`、`label`。span 必须完整落在一个有效设备 region，零长度或未映射 span 不视为成功。
