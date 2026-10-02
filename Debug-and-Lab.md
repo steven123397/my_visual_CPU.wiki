@@ -39,6 +39,29 @@ interactive_os 是 polling 的独立 monitor，支持 help/echo/time/uptime、di
 
 `elfPath` 仅配置允许目录内文件，越界错误不泄露宿主路径；`elfBase64` 有大小限制和临时文件清理。它是本地受控调试能力，不是公网任意镜像托管。任意模型上传、多断点条件表达式、trace studio 等不由现有入口自动支持。
 
+### 可信查询与有界采集
+
+正式 C++ Machine/DebugSession 和 `mycpu --debug-cli` 支持 `inspect-memory`、`inspect-page`、`capture-start`、`capture-stop`、`capture-clear`、`capture-read`。查询与导出只读，不消费或追加记录；新响应独立使用 `schema_version=1` 和 capabilities，保留原 snapshot/step/run 格式。地址、SATP、值、ID、cycle/instret 和采集计数使用十六进制字符串；不存在的 PA/值为 null，和数值零有区别。RAM bytes 是按地址递增的十六进制字节串。
+
+采集仅 functional/单 hart；容量默认 4096，范围 1 至 65536，满后保留前缀、丢弃新记录并统计 dropped，执行继续。过滤按 operation、有效特权、精确 SATP、VA 半开区间相交组合为 AND。元数据分别说明 attempted、filtered、recorded、dropped、unsupported、首末 ID 和配置；covered window 完整性受 dropped/unsupported 限制，排除类别始终显式列出。
+
+生命周期 idle → recording → stopped；stop 幂等，clear 仅允许非 recording，start 要求先清空旧结果。capture_id 在进程内不复用；instruction_id 在本次采集内包含过滤掉的支持尝试。游标由 capture_id、position、upper 构成，每页最多 256 条；首次读固定上界，继续运行后可从旧位置建立新的读取上界。clear 后旧游标失效。记录带机器代次，停止后 reload/reset 保留旧结果，成功 load 才推进代次。DebugSession 在候选机器完成配置及 payload/GPR replay 后才发布；失败 load/reset 保留旧机器、配置与代次。
+
+recording 期间 load/reset、payload、setter、UART 注入、planner/JIT 请求在副作用前拒绝；step/run、断点和纯查询可用。此限制保护正式控制接口，C++ 的底层可变 CPU/Bus/设备访问仍由调用者遵守约束。JSONL 由调用者保存元数据与分页记录，协议不接受宿主输出路径。
+
+示例命令：
+
+```json
+{"cmd":"inspect-memory","addr":"0x80000000","size":8}
+{"cmd":"inspect-page","addr":"0x2000","access":"store","satp":"0x8000000000087fff","privilege":"U"}
+{"cmd":"capture-start","capacity":16,"operation":"store","privilege":"U","satp":"0x8000000000087fff","va_begin":"0x2000","va_end":"0x3008"}
+{"cmd":"step_cycle","count":1}
+{"cmd":"capture-stop"}
+{"cmd":"capture-read","capture_id":"0x1","position":0,"limit":256}
+```
+
+返回 capture_id 以实际 start 响应为准；显式 SATP 示例只说明格式。U4 `a74e083`、U5 `9f6bd73` 已本地提交，CLI/parser、Python 94 通过/9 外部 skip、前端 172 通过/1 外部 skip。上述命令未接入浏览器服务 action，不自动扩大远程入口；本轮未交付 PID 自动解释或前端时间线。最终组合验收见主仓库 `docs/reviews/trusted-observation-capture.md`；Wiki 未发布。
+
 ### 产品表达
 
 所有 expected marker、ready/gated 状态与结果均来源于实际合同。产品页面可简述体验，工程架构只维护在 Wiki，不再链接旧 design/status。首页四张截图是前端静态资产。旧课程叙事、配色规定、Wave 路线与页面改造步骤均不作为长期开发规则。
